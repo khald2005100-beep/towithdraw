@@ -1,0 +1,184 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+
+local screenGui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+
+local guiVisible = true
+local draggingEnabled = true
+local fixedPlayers = {}       -- اللاعب الذي ضغطت عليه فقط
+local previousPositions = {}
+local allNames = {}
+local releaseDistance = 5
+
+-- الإطار الرئيسي للقائمة
+local frame = Instance.new("Frame", screenGui)
+frame.Size = UDim2.new(0, 150, 0, 250)
+frame.Position = UDim2.new(0, 10, 0, 10)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Visible = guiVisible
+
+local scrollFrame = Instance.new("ScrollingFrame", frame)
+scrollFrame.Size = UDim2.new(1, 0, 1, 0)
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+scrollFrame.ScrollBarThickness = 6
+scrollFrame.BackgroundTransparency = 1
+
+local devLabel = Instance.new("TextLabel", scrollFrame)
+devLabel.Size = UDim2.new(1, 0, 0, 25)
+devLabel.BackgroundTransparency = 0.2
+devLabel.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+devLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+devLabel.TextScaled = true
+devLabel.Text = "المطور: محمد 2.2"
+
+local uiListLayout = Instance.new("UIListLayout", scrollFrame)
+uiListLayout.Padding = UDim.new(0, 27)
+uiListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+uiListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    scrollFrame.CanvasSize = UDim2.new(0,0,0,uiListLayout.AbsoluteContentSize.Y)
+end)
+
+local toggleGuiButton = Instance.new("TextButton", screenGui)
+toggleGuiButton.Size = UDim2.new(0,100,0,30)
+toggleGuiButton.Position = UDim2.new(0,170,0,10)
+toggleGuiButton.Text = "إخفاء القائمة"
+toggleGuiButton.MouseButton1Click:Connect(function()
+    guiVisible = not guiVisible
+    frame.Visible = guiVisible
+    toggleGuiButton.Text = guiVisible and "إخفاء القائمة" or "إظهار القائمة"
+end)
+
+local toggleDragButton = Instance.new("TextButton", screenGui)
+toggleDragButton.Size = UDim2.new(0,100,0,30)
+toggleDragButton.Position = UDim2.new(0,170,0,50)
+toggleDragButton.Text = "إيقاف السحب"
+
+local function releasePlayer(name)
+    local rootPart = fixedPlayers[name]
+    if rootPart then
+        local char = rootPart.Parent
+        if char and char:FindFirstChild("Humanoid") then
+            char.Humanoid.WalkSpeed = 16
+            char.Humanoid.JumpPower = 50
+        end
+        if rootPart and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local myPos = player.Character.HumanoidRootPart.Position
+            local dir = (rootPart.Position - myPos).Unit
+            rootPart.CFrame = CFrame.new(rootPart.Position + dir * releaseDistance)
+        end
+    end
+end
+
+local function restorePlayer(name)
+    local rootPart = fixedPlayers[name]
+    if rootPart then
+        local char = rootPart.Parent
+        if char and char:FindFirstChild("Humanoid") then
+            char.Humanoid.WalkSpeed = 0
+            char.Humanoid.JumpPower = 0
+        end
+    end
+end
+
+toggleDragButton.MouseButton1Click:Connect(function()
+    draggingEnabled = not draggingEnabled
+    frame.Draggable = draggingEnabled
+    toggleDragButton.Text = draggingEnabled and "إيقاف السحب" or "تشغيل السحب"
+
+    if draggingEnabled then
+        for name,_ in pairs(fixedPlayers) do
+            restorePlayer(name)
+        end
+    else
+        for name,_ in pairs(fixedPlayers) do
+            releasePlayer(name)
+        end
+    end
+end)
+
+local function fixPlayer(plr)
+    if not draggingEnabled then return end
+    local function doFix(char)
+        if not draggingEnabled then return end
+        local hrp = char:WaitForChild("HumanoidRootPart")
+        fixedPlayers[plr.Name] = hrp
+        previousPositions[plr.Name] = hrp.CFrame
+        local humanoid = char:FindFirstChild("Humanoid")
+        if humanoid then
+            humanoid.WalkSpeed = 0
+            humanoid.JumpPower = 0
+        end
+    end
+    if plr.Character then
+        doFix(plr.Character)
+    end
+    plr.CharacterAdded:Connect(function(char)
+        doFix(char)
+    end)
+end
+
+local fixAllButton = Instance.new("TextButton", screenGui)
+fixAllButton.Size = UDim2.new(0,150,0,30)
+fixAllButton.Position = UDim2.new(0,170,0,90)
+fixAllButton.Text = "تثبيت جميع اللاعبين"
+fixAllButton.MouseButton1Click:Connect(function()
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr ~= player then
+            fixPlayer(plr)
+        end
+    end
+end)
+
+local function addPlayerName(plr)
+    if allNames[plr.Name] then return end
+    allNames[plr.Name] = true
+
+    local nameLabel = Instance.new("TextButton")
+    nameLabel.Name = plr.Name
+    nameLabel.Text = plr.Name
+    nameLabel.Size = UDim2.new(1,0,0,25)
+    nameLabel.BackgroundTransparency = 0.2
+    nameLabel.BackgroundColor3 = Color3.fromRGB(50,50,50)
+    nameLabel.TextColor3 = Color3.fromRGB(255,0,0)
+    nameLabel.TextScaled = true
+    nameLabel.Parent = scrollFrame
+
+    nameLabel.MouseButton1Click:Connect(function()
+        if plr ~= player then
+            fixPlayer(plr)
+        end
+    end)
+end
+
+for _, plr in pairs(Players:GetPlayers()) do
+    addPlayerName(plr)
+end
+
+Players.PlayerAdded:Connect(addPlayerName)
+
+Players.PlayerRemoving:Connect(function(plr)
+    allNames[plr.Name] = nil
+    local label = scrollFrame:FindFirstChild(plr.Name)
+    if label then label:Destroy() end
+    if fixedPlayers[plr.Name] then
+        releasePlayer(plr.Name)
+        fixedPlayers[plr.Name] = nil
+        previousPositions[plr.Name] = nil
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if not draggingEnabled then return end
+    local myChar = player.Character
+    if not myChar or not myChar:FindFirstChild("HumanoidRootPart") then return end
+    local myPos = myChar.HumanoidRootPart.Position
+    for name, rootPart in pairs(fixedPlayers) do
+        if rootPart.Parent then
+            rootPart.CFrame = CFrame.new(myPos + myChar.HumanoidRootPart.CFrame.LookVector * 5, myPos)
+        end
+    end
+end)
